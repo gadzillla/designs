@@ -143,3 +143,13 @@
 
 
 (function(){var d=document.querySelector('.page-side .article-contents');if(d&&window.matchMedia('(max-width:1000px)').matches)d.removeAttribute('open');})();
+
+
+(function(){
+  var cols=[].slice.call(document.querySelectorAll('.ft-col'));if(!cols.length)return;
+  var mq=matchMedia('(max-width:700px)');
+  function sync(){cols.forEach(function(d){if(mq.matches)d.removeAttribute('open');else d.setAttribute('open','')})}
+  cols.forEach(function(d){d.querySelector('summary').addEventListener('click',function(e){if(!mq.matches)e.preventDefault()})});
+  mq.addEventListener?mq.addEventListener('change',sync):mq.addListener(sync);
+  sync();
+})();

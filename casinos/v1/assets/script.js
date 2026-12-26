@@ -131,3 +131,97 @@
   }, { rootMargin: '-80px 0px -60% 0px' });
   ids.forEach(function (id) { var el = document.getElementById(id); if (el) io.observe(el); });
 })();
+
+
+(function(){
+  var cols=[].slice.call(document.querySelectorAll('.ft-col'));if(!cols.length)return;
+  var mq=matchMedia('(max-width:700px)');
+  function sync(){cols.forEach(function(d){if(mq.matches)d.removeAttribute('open');else d.setAttribute('open','')})}
+  cols.forEach(function(d){d.querySelector('summary').addEventListener('click',function(e){if(!mq.matches)e.preventDefault()})});
+  mq.addEventListener?mq.addEventListener('change',sync):mq.addListener(sync);
+  sync();
+})();
+
+
+(function () {
+  var list = document.querySelector('[data-list]');
+  if (list) {
+    var items = Array.prototype.slice.call(list.children), page = +list.getAttribute('data-page') || 12, shown = page, st = { type: '', q: '', sort: 'order' };
+    var count = document.querySelector('[data-count]'), more = document.querySelector('[data-more]'), shownEl = document.querySelector('[data-shown]'),
+      empty = document.querySelector('.gm-empty'), q = document.getElementById('gm-q'), act = document.querySelector('[data-active-type]');
+    var norm = function (s) { return (s || '').toLowerCase().trim(); };
+    var render = function () {
+      var ok = items.filter(function (li) { var d = li.dataset; return (!st.type || d.type === st.type) && (!st.q || (d.name + ' ' + norm(d.provider)).indexOf(st.q) >= 0); });
+      ok.sort(function (a, b) {
+        var k = st.sort === 'year' ? 'year' : st.sort === 'rtp' ? 'rtp' : '';
+        return (k ? (+b.dataset[k] - +a.dataset[k]) : 0) || (+a.dataset.order - +b.dataset.order);
+      });
+      items.forEach(function (li) { li.hidden = true; });
+      ok.forEach(function (li, i) { list.appendChild(li); li.hidden = i >= shown; });
+      count.textContent = ok.length; empty.hidden = ok.length > 0; more.hidden = ok.length <= shown;
+      shownEl.textContent = ok.length > page ? list.getAttribute('data-shown-text').replace('%1', Math.min(shown, ok.length)).replace('%2', ok.length) : '';
+      var on = st.type ? document.querySelector('.gm-tile[data-type="' + st.type + '"] .gm-tile-name') : null;
+      act.hidden = !on; act.textContent = on ? on.textContent + ' ×' : ''; if (on) act.setAttribute('aria-label', act.getAttribute('data-label') + ': ' + on.textContent);
+      document.querySelectorAll('.gm-tile').forEach(function (t) { t.classList.toggle('is-on', t.dataset.type === st.type); });
+    };
+    var set = function (t) { st.type = t; shown = page; render(); };
+    var toList = function () { document.getElementById('all-games').scrollIntoView({ behavior: 'smooth' }); };
+    document.querySelectorAll('.gm-tile').forEach(function (t) { t.addEventListener('click', function (e) { e.preventDefault(); set(t.dataset.type === st.type ? '' : t.dataset.type); toList(); }); });
+    document.querySelectorAll('a[data-provider]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); q.value = a.dataset.provider; st.q = norm(q.value); shown = page; render(); toList(); }); });
+    q.addEventListener('input', function () { st.q = norm(q.value); shown = page; render(); });
+    act.addEventListener('click', function () { set(''); });
+    document.querySelector('[data-clear]').addEventListener('click', function () { q.value = ''; st.q = ''; render(); q.focus(); });
+    document.getElementById('gm-sort').addEventListener('change', function (e) { st.sort = e.target.value; render(); });
+    more.addEventListener('click', function () { shown += page; render(); });
+    render();
+  }
+  var gm = document.querySelector('.gm-game');
+  var btn = gm && gm.querySelector('[data-demo-url]');
+  if (!btn) return;
+  var url = btn.getAttribute('data-demo-url'), box = gm.querySelector('[data-frame]'), bar = gm.querySelector('[data-bar]'), timer = 0;
+  var parts = { idle: gm.querySelector('[data-idle]'), loading: gm.querySelector('[data-loading]'), open: box, error: gm.querySelector('[data-error]') };
+  var state = function (s) {
+    gm.dataset.state = s;
+    Object.keys(parts).forEach(function (k) { parts[k].hidden = k !== s && !(k === 'open' && s === 'loading'); });
+    bar.hidden = s !== 'open' && s !== 'loading';
+  };
+  var go = function () {
+    clearTimeout(timer); box.textContent = '';
+    var f = document.createElement('iframe');
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    f.setAttribute('allow', 'autoplay; fullscreen');
+    f.title = gm.getAttribute('data-title');
+    f.addEventListener('load', function () { clearTimeout(timer); state('open'); });
+    f.src = url;
+    box.appendChild(f); state('loading');
+    timer = setTimeout(function () {
+      var mine = gm.contains(document.activeElement) || document.activeElement === document.body;
+      box.textContent = ''; state('error'); if (mine) gm.querySelector('[data-error] [data-demo-go]').focus();
+    }, 25000);
+    
+    if (!bar.contains(document.activeElement)) (gm.classList.contains('is-fs') ? gm.querySelector('.gm-reload') : fs).focus({ preventScroll: true });
+  };
+  btn.hidden = false;
+  gm.querySelectorAll('[data-demo-go]').forEach(function (b) { b.addEventListener('click', go); });
+  var fs = gm.querySelector('[data-fs]'), close = gm.querySelector('[data-fs-close]');
+  var outside = [];
+  var overlay = function (on) {
+    if (on === gm.classList.contains('is-fs')) return;
+    gm.classList.toggle('is-fs', on); close.hidden = !on; document.documentElement.classList.toggle('gm-noscroll', on);
+    if (on) {
+      
+      for (var el = gm; el !== document.body; el = el.parentNode) Array.prototype.forEach.call(el.parentNode.children, function (s) { if (s !== el && !s.inert) { s.inert = true; outside.push(s); } });
+      close.focus();
+    } else {
+      outside.forEach(function (s) { s.inert = false; }); outside = [];
+      (bar.hidden ? gm.querySelector('[data-error] [data-demo-go]') : fs).focus({ preventScroll: true });
+    }
+  };
+  fs.addEventListener('click', function () {
+    if (gm.requestFullscreen) { gm.requestFullscreen().then(function () { overlay(true); }, function () { overlay(true); }); }
+    else overlay(true);   
+  });
+  close.addEventListener('click', function () { if (document.fullscreenElement) document.exitFullscreen(); overlay(false); });
+  document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement) overlay(false); });
+  addEventListener('keydown', function (e) { if (e.key === 'Escape' && gm.classList.contains('is-fs')) overlay(false); });
+})();
